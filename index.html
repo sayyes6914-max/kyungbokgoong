@@ -1,0 +1,1300 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>경복궁 가상 체험관 | Gyeongbokgung Palace 3D Virtual Tour</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts: Noto Sans KR & Cinzel -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <!-- Three.js Libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #0b0f19;
+            color: #f3f4f6;
+        }
+        .en-font {
+            font-family: 'Cinzel', serif;
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.6);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(217, 119, 6, 0.5);
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(217, 119, 6, 0.8);
+        }
+        /* Glassmorphism containers */
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.75);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+        .glass-card {
+            background: rgba(30, 41, 59, 0.65);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        .glass-card:hover {
+            border-color: rgba(217, 119, 6, 0.5);
+        }
+        /* Traditional Korean Accent Color */
+        .dan-chong-red { color: #dc2626; }
+        .dan-chong-green { color: #059669; }
+        .dan-chong-gold { color: #d97706; }
+        .dan-chong-blue { color: #2563eb; }
+
+        /* Pulsing hotspot marker */
+        .hotspot-ring {
+            box-shadow: 0 0 0 0 rgba(217, 119, 6, 0.7);
+            animation: pulse-ring 1.8s infinite cubic-bezier(0.66, 0, 0, 1);
+        }
+        @keyframes pulse-ring {
+            to {
+                box-shadow: 0 0 0 14px rgba(217, 119, 6, 0);
+            }
+        }
+        /* Custom animations */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+            outline: none;
+        }
+    </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden select-none">
+
+    <!-- 3D WebGL Canvas Container -->
+    <div id="webgl-container" class="absolute inset-0 z-0"></div>
+
+    <!-- UI Overlay Layer -->
+    <div id="ui-layer" class="absolute inset-0 z-10 pointer-events-none flex flex-col justify-between p-3 md:p-6">
+        
+        <!-- Top Navigation Header -->
+        <header class="pointer-events-auto flex flex-wrap items-center justify-between gap-3 glass-panel rounded-2xl px-4 py-3 md:px-6 md:py-4 border-amber-500/20">
+            <!-- Brand / Logo -->
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 md:w-12 md:h-12 rounded-xl bg-gradient-to-br from-amber-600 via-red-600 to-emerald-700 flex items-center justify-center text-white shadow-lg text-lg md:text-xl font-bold border border-amber-300/30">
+                    <i class="fa-solid fa-gopuram"></i>
+                </div>
+                <div>
+                    <h1 class="text-base md:text-xl font-bold tracking-tight text-amber-100 flex items-center gap-2">
+                        경복궁 3D 가상 체험관 
+                        <span class="text-xs md:text-sm font-normal text-amber-400/90 en-font">Gyeongbokgung Palace</span>
+                    </h1>
+                    <p class="text-xs text-slate-400 hidden sm:block">조선 왕조의 으뜸 궁궐 Virtual Interactive Experience</p>
+                </div>
+            </div>
+
+            <!-- Global Controls & Settings Bar -->
+            <div class="flex items-center gap-2 md:gap-3 flex-wrap">
+                <!-- Time & Atmosphere Selector -->
+                <div class="flex bg-slate-900/80 p-1 rounded-xl border border-slate-700/60 text-xs">
+                    <button id="btn-env-day" onclick="setEnvironment('day')" class="px-2.5 py-1.5 rounded-lg font-medium transition-all bg-amber-600 text-white shadow-sm flex items-center gap-1.5">
+                        <i class="fa-solid fa-sun text-amber-300"></i><span class="hidden md:inline">주간/Day</span>
+                    </button>
+                    <button id="btn-env-sunset" onclick="setEnvironment('sunset')" class="px-2.5 py-1.5 rounded-lg font-medium transition-all text-slate-300 hover:text-white flex items-center gap-1.5">
+                        <i class="fa-solid fa-cloud-sun text-orange-400"></i><span class="hidden md:inline">노을/Sunset</span>
+                    </button>
+                    <button id="btn-env-night" onclick="setEnvironment('night')" class="px-2.5 py-1.5 rounded-lg font-medium transition-all text-slate-300 hover:text-white flex items-center gap-1.5">
+                        <i class="fa-solid fa-moon text-indigo-300"></i><span class="hidden md:inline">야경/Night</span>
+                    </button>
+                    <button id="btn-env-snow" onclick="setEnvironment('snow')" class="px-2.5 py-1.5 rounded-lg font-medium transition-all text-slate-300 hover:text-white flex items-center gap-1.5">
+                        <i class="fa-solid fa-snowflake text-cyan-300"></i><span class="hidden md:inline">설경/Snow</span>
+                    </button>
+                </div>
+
+                <!-- Audio Toggle Controls -->
+                <button id="btn-bgm" onclick="toggleBGM()" class="w-9 h-9 rounded-xl glass-card flex items-center justify-center text-slate-300 hover:text-amber-400 transition-colors" title="배경음악 / Traditional BGM">
+                    <i class="fa-solid fa-music"></i>
+                </button>
+                <button id="btn-ambient" onclick="toggleAmbientSound()" class="w-9 h-9 rounded-xl glass-card flex items-center justify-center text-slate-300 hover:text-amber-400 transition-colors" title="자연 음향 / Ambient Sound">
+                    <i class="fa-solid fa-wind"></i>
+                </button>
+
+                <!-- Help / Info Modal Trigger -->
+                <button onclick="toggleModal('help-modal')" class="w-9 h-9 rounded-xl glass-card flex items-center justify-center text-slate-300 hover:text-amber-400 transition-colors" title="도움말 / Guide">
+                    <i class="fa-solid fa-circle-question"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- Center Content Area: Sidebar Navigation & Minimap -->
+        <div class="flex-1 my-3 flex justify-between items-start pointer-events-none relative">
+            
+            <!-- Left Side Location Drawer -->
+            <div class="pointer-events-auto flex flex-col gap-2 max-h-[calc(100vh-180px)] w-72 md:w-80 glass-panel rounded-2xl p-3 border-amber-500/20 overflow-y-auto">
+                <div class="flex items-center justify-between pb-2 mb-1 border-b border-slate-700/60">
+                    <span class="text-xs font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+                        <i class="fa-solid fa-map-location-dot"></i> 주요 관람 구역 | Locations
+                    </span>
+                    <span class="text-[10px] bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded-full border border-amber-500/30">7 Zones</span>
+                </div>
+
+                <!-- Location Items List -->
+                <div id="location-list" class="flex flex-col gap-1.5">
+                    <!-- Dynamic Location Buttons loaded via JS -->
+                </div>
+            </div>
+
+            <!-- Right Top Mini-Map Overlay -->
+            <div class="pointer-events-auto hidden md:flex flex-col items-end gap-2">
+                <div class="glass-panel p-2.5 rounded-2xl border-amber-500/20 w-48 relative">
+                    <div class="text-[11px] font-semibold text-slate-300 mb-1.5 flex items-center justify-between px-1">
+                        <span>궁궐 전체 지도 (Minimap)</span>
+                        <i class="fa-solid fa-compass text-amber-400"></i>
+                    </div>
+                    <!-- Simplified 2D Schematic Minimap Canvas -->
+                    <div class="relative w-full h-40 bg-slate-950/80 rounded-xl overflow-hidden border border-slate-800">
+                        <canvas id="minimap-canvas" width="180" height="160" class="w-full h-full"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bottom Control Bar -->
+        <footer class="pointer-events-auto flex flex-col md:flex-row items-center justify-between gap-3 glass-panel rounded-2xl p-3 md:px-6 border-amber-500/20">
+            <!-- Active Location Title Banner -->
+            <div class="flex items-center gap-3">
+                <div id="active-zone-badge" class="px-3 py-1 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-bold">
+                    현재 위치
+                </div>
+                <div>
+                    <h2 id="active-location-name" class="text-base md:text-lg font-bold text-slate-100 flex items-center gap-2">
+                        경복궁 전체 전경 <span class="text-xs text-slate-400 font-normal en-font">Gyeongbokgung Overview</span>
+                    </h2>
+                </div>
+            </div>
+
+            <!-- Action Controls -->
+            <div class="flex items-center gap-2 w-full md:w-auto justify-end">
+                <button onclick="startGuidedTour()" class="flex-1 md:flex-none px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-500 hover:to-amber-600 text-white text-xs font-bold shadow-md transition-all flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-route"></i>
+                    <span>자동 가이드 투어 / Auto Tour</span>
+                </button>
+                <button onclick="toggleCameraView()" id="btn-cam-mode" class="px-3.5 py-2 rounded-xl glass-card text-xs font-semibold text-slate-200 hover:text-white transition-all flex items-center gap-2">
+                    <i class="fa-solid fa-street-view text-amber-400"></i>
+                    <span id="cam-mode-text">시점: 공중 / Aerial View</span>
+                </button>
+                <button onclick="takeSnapshot()" class="p-2.5 rounded-xl glass-card text-slate-300 hover:text-amber-400 transition-all text-xs" title="사진 촬영 / Snapshot">
+                    <i class="fa-solid fa-camera text-base"></i>
+                </button>
+                <button onclick="resetCameraView()" class="p-2.5 rounded-xl glass-card text-slate-300 hover:text-amber-400 transition-all text-xs" title="카메라 리셋 / Reset View">
+                    <i class="fa-solid fa-rotate-left text-base"></i>
+                </button>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Detailed Info Card Modal -->
+    <div id="info-modal" class="fixed inset-0 z-30 bg-slate-950/70 backdrop-blur-md hidden flex items-center justify-center p-4 transition-all duration-300">
+        <div class="glass-panel w-full max-w-2xl rounded-3xl p-6 border-amber-500/30 max-h-[90vh] overflow-y-auto animate-fade-in relative shadow-2xl">
+            <!-- Close Button -->
+            <button onclick="toggleModal('info-modal')" class="absolute top-5 right-5 w-8 h-8 rounded-full bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+
+            <!-- Header Title -->
+            <div class="flex items-center gap-3 mb-4">
+                <span id="modal-icon" class="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center text-2xl">
+                    <i class="fa-solid fa-building-columns"></i>
+                </span>
+                <div>
+                    <h3 id="modal-title-ko" class="text-2xl font-bold text-amber-100">명칭</h3>
+                    <p id="modal-title-en" class="text-sm font-medium text-amber-400/90 en-font">English Name</p>
+                </div>
+            </div>
+
+            <!-- Quick Tag Badges -->
+            <div id="modal-tags" class="flex flex-wrap gap-2 mb-5">
+                <!-- Badges -->
+            </div>
+
+            <!-- Narration TTS Button -->
+            <div class="mb-5 p-3 rounded-2xl bg-slate-900/60 border border-slate-800 flex items-center justify-between">
+                <div class="flex items-center gap-2 text-xs text-amber-300">
+                    <i class="fa-solid fa-volume-high animate-pulse"></i>
+                    <span>음성 가이드 오디오 / Audio Guide Narration</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="speakNarration('ko')" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-medium transition-colors flex items-center gap-1">
+                        <i class="fa-solid fa-play text-[10px]"></i> 한국어
+                    </button>
+                    <button onclick="speakNarration('en')" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium transition-colors flex items-center gap-1">
+                        <i class="fa-solid fa-play text-[10px]"></i> English
+                    </button>
+                    <button onclick="stopNarration()" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs">
+                        <i class="fa-solid fa-stop"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Content Body (Korean & English Dual Layout) -->
+            <div class="space-y-4 text-sm leading-relaxed text-slate-200">
+                <div class="bg-slate-900/50 p-4 rounded-2xl border border-slate-800/80">
+                    <h4 class="text-xs font-bold text-amber-400 mb-1 flex items-center gap-1.5">
+                        <i class="fa-solid fa-align-left"></i> 상세 설명 (한국어)
+                    </h4>
+                    <p id="modal-desc-ko" class="text-slate-300 text-justify font-light">설명 내용...</p>
+                </div>
+
+                <div class="bg-slate-900/50 p-4 rounded-2xl border border-slate-800/80">
+                    <h4 class="text-xs font-bold text-amber-400 mb-1 flex items-center gap-1.5 en-font">
+                        <i class="fa-solid fa-language"></i> Historical Context (English)
+                    </h4>
+                    <p id="modal-desc-en" class="text-slate-300 text-justify font-light font-sans">English description...</p>
+                </div>
+            </div>
+
+            <!-- Key Features / Architectural Highlights -->
+            <div class="mt-5 pt-4 border-t border-slate-800">
+                <h4 class="text-xs font-bold text-amber-400 uppercase tracking-wider mb-2 flex items-center gap-1.5">
+                    <i class="fa-solid fa-star"></i> 핵심 관람 포인트 | Key Architectural Features
+                </h4>
+                <ul id="modal-features" class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs text-slate-300">
+                    <!-- Feature items -->
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- Help & Information Modal -->
+    <div id="help-modal" class="fixed inset-0 z-30 bg-slate-950/70 backdrop-blur-md hidden flex items-center justify-center p-4">
+        <div class="glass-panel w-full max-w-lg rounded-3xl p-6 border-amber-500/30 relative">
+            <button onclick="toggleModal('help-modal')" class="absolute top-5 right-5 w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center">
+                <i class="fa-solid fa-xmark"></i>
+            </button>
+            <h3 class="text-xl font-bold text-amber-300 mb-3 flex items-center gap-2">
+                <i class="fa-solid fa-circle-info"></i> 이용 안내 | User Guide
+            </h3>
+            <div class="space-y-3 text-xs text-slate-300 leading-relaxed">
+                <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-800">
+                    <p class="font-bold text-amber-400 mb-1"><i class="fa-solid fa-hand-pointer mr-1"></i> 조작 방법 (Controls)</p>
+                    <ul class="list-disc list-inside space-y-1 text-slate-300">
+                        <li><strong>화면 회전 (Rotate):</strong> 마우스 좌클릭 드래그 / 화면 터치 드래그</li>
+                        <li><strong>이동 (Pan):</strong> 마우스 우클릭 드래그 / 두 손가락 드래그</li>
+                        <li><strong>확대/축소 (Zoom):</strong> 마우스 휠 스크롤 / 핀치 투 줌</li>
+                        <li><strong>장소 이동 (Navigate):</strong> 좌측 목록 클릭 또는 3D 화면의 황금색 마커 클릭</li>
+                    </ul>
+                </div>
+                <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-800">
+                    <p class="font-bold text-amber-400 mb-1"><i class="fa-solid fa-water mr-1"></i> 주요 관람 포인트 (Highlights)</p>
+                    <p class="text-slate-300">경회루 연못, 근정전 마당, 향원정 등 경복궁의 모든 주요 전각을 3D 그래픽과 함께 음성 가이드로 자유롭게 둘러보실 수 있습니다.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Comprehensive Dataset for All Major Gyeongbokgung Palace Zones
+        const PALACE_DATA = [
+            {
+                id: 'overview',
+                nameKo: '경복궁 전체 전경',
+                nameEn: 'Gyeongbokgung Palace Overview',
+                subtitle: '조선 왕조의 으뜸 궁궐',
+                icon: 'fa-campground',
+                pos: { x: 0, y: 110, z: 180 },
+                target: { x: 0, y: 10, z: 0 },
+                mapCoords: { x: 90, y: 80 },
+                tags: ['1395년 창건', '사적 제117호', '조선 제일의 법궁'],
+                descKo: '경복궁은 1395년 태조 이성계가 창건한 조선 왕조의 법궁(첫 번째 궁궐)입니다. "하늘이 내린 큰 복을 누리다"라는 의미를 지니고 있으며, 백악산(북악산)을 배경으로 정문인 광화문부터 근정전, 사정전, 강녕전, 교태전이 일직선상에 배치된 완벽한 궁궐 배치를 자랑합니다.',
+                descEn: 'Gyeongbokgung Palace was built in 1395 as the main royal palace of the Joseon Dynasty by King Taejo. Its name means "Palace Greatly Blessed by Heaven." Nestled against Mount Baegaksan, it showcases exemplary royal Korean architecture arranged along a central axis starting from Gwanghwamun Gate.',
+                features: ['조선 왕조 최초의 궁궐', '북악산을 배경으로 한 완벽한 배산임수 구조', '동서남북 4대문(광화문, 건춘문, 영추문, 신무문) 보유']
+            },
+            {
+                id: 'gwanghwamun',
+                nameKo: '광화문 & 흥례문',
+                nameEn: 'Gwanghwamun & Heungnyemun',
+                subtitle: '경복궁의 정문 및 중문',
+                icon: 'fa-dungeon',
+                pos: { x: 0, y: 22, z: 125 },
+                target: { x: 0, y: 8, z: 95 },
+                mapCoords: { x: 90, y: 145 },
+                tags: ['궁궐 정문', '3개의 홍예문', '해태상'],
+                descKo: '광화문은 경복궁의 정문으로, 3개의 우뚝 선 홍예문(아치문) 위에 2층 문루가 올라선 우장한 형태를 띱니다. 가운데 문은 임금 전용이며, 문 앞에는 액운을 막는 영물인 해태 한 쌍이 서 있습니다. 흥례문을 지나면 영제교 다리와 함께 왕의 공간으로 들어서게 됩니다.',
+                descEn: 'Gwanghwamun is the main gate of Gyeongbokgung Palace. Featuring three arched entrances and a two-story pavilion, the central arch was reserved exclusively for the King. A pair of Haetae (mythical stone guardians) guards the outer gate against fire and evil spirits.',
+                features: ['임금 전용 중앙 홍예문', '영제교 천록 석수 조각상', '수문장 교대식의 핵심 무대']
+            },
+            {
+                id: 'geunjeongjeon',
+                nameKo: '근정전 & 정전 뜰',
+                nameEn: 'Geunjeongjeon Hall & Courtyard',
+                subtitle: '국가의 중대사를 치르던 대전',
+                icon: 'fa-chess-king',
+                pos: { x: 0, y: 32, z: 50 },
+                target: { x: 0, y: 12, z: 25 },
+                mapCoords: { x: 90, y: 110 },
+                tags: ['국보 제223호', '어좌 및 일월오봉도', '품계석'],
+                descKo: '근정전은 경복궁의 중심 건물로, 신하들의 하객, 국왕의 즉위식, 외국 사신 접견 등 국가의 최고 의례가 거행되던 곳입니다. 2단의 높은 월대(돌단) 위에 세워졌으며, 앞마당(조정)에는 문무백관의 순서를 나타내는 품계석과 얇은 박석이 깔려 있습니다. 내부에는 왕이 앉는 어좌와 일월오봉도가 병풍으로 배치되어 있습니다.',
+                descEn: 'Geunjeongjeon is the principal throne hall where major state ceremonies, king coronations, and foreign receptions were held. Built on a elevated two-tiered stone platform (Woldae), the expansive courtyard is paved with rough granite stones and flanked by rank markers (Pumgyeseok) for royal officials.',
+                features: ['국보 제223호 지정 문화재', '천장 중앙의 세련된 황룡 조각상', '동서남북 사신상 및 12지신상 석조조각']
+            },
+            {
+                id: 'gyeonghoeru',
+                nameKo: '경회루 & 연못',
+                nameEn: 'Gyeonghoeru Pavilion & Pond',
+                subtitle: '왕실의 연회장 및 연못',
+                icon: 'fa-water',
+                pos: { x: -65, y: 28, z: 0 },
+                target: { x: -45, y: 10, z: -15 },
+                mapCoords: { x: 45, y: 80 },
+                tags: ['국보 제224호', '네모난 거대 연못', '2층 누각'],
+                descKo: '경회루는 국왕이 신하들과 연회를 베풀거나 외국 사신을 접대하던 장엄한 2층 목조 누각입니다. 거대한 인공 연못 한가운데에 위치하며, 48개의 높은 돌기둥이 누각을 받치고 있습니다. 연못에는 3개의 섬이 있으며, 연못에 반사되는 경회루와 인왕산의 유려한 능선 풍경은 경복궁 제일의 절경으로 손꼽힙니다.',
+                descEn: 'Gyeonghoeru is a magnificent two-story pavilion set within a massive rectangular lotus pond. Supported by 48 grand stone pillars, it was used for royal banquets and hosting foreign dignitaries. The reflection of the pavilion and surrounding Mount Inwangsan on the water is widely considered one of Korea’s finest scenic views.',
+                features: ['48개 음양오행 및 주역 디자인 돌기둥', '연못 속 3개의 인공섬', '자연 풍경을 병풍처럼 감상하는 차경 기법']
+            },
+            {
+                id: 'sajeongjeon',
+                nameKo: '사정전',
+                nameEn: 'Sajeongjeon Executive Office',
+                subtitle: '국왕의 매일 편전(집무실)',
+                icon: 'fa-scroll',
+                pos: { x: 0, y: 22, z: -10 },
+                target: { x: 0, y: 8, z: -25 },
+                mapCoords: { x: 90, y: 85 },
+                tags: ['국왕의 집무실', '경연 장소', '운룡도'],
+                descKo: '사정전은 "깊이 생각하여 정치하다"라는 뜻으로, 국왕이 매일 신하들과 정무를 논하고 경연(학문 토론)을 진행하던 집무실입니다. 좌우에 온돌방이 있는 만춘전과 천추전이 위치하여 사계절 정무를 볼 수 있도록 배려되어 있습니다.',
+                descEn: 'Sajeongjeon served as the king’s primary executive office where daily state affairs were discussed with ministers and royal lectures took place. It is flanked by Manchunjeon and Cheonchujeon halls, equipped with Ondol (underfloor heating) for cold winter months.',
+                features: ['용이 구름을 뚫고 오르는 운룡도 그림', '왕의 일상적 국정 수행 공간', '만춘전·천추전과의 삼각 유기적 배치']
+            },
+            {
+                id: 'gangnyeong_gyotae',
+                nameKo: '강녕전 & 교태전 (아미산)',
+                nameEn: 'Gangnyeongjeon & Gyotaejeon',
+                subtitle: '왕과 왕비의 침전 및 아미산 굴뚝',
+                icon: 'fa-bed',
+                pos: { x: 0, y: 24, z: -50 },
+                target: { x: 0, y: 8, z: -68 },
+                mapCoords: { x: 90, y: 60 },
+                tags: ['왕과 왕비의 침전', '용마루가 없는 지붕', '아미산 계단식 화단'],
+                descKo: '강녕전은 국왕의 침전이며, 교태전은 왕비의 중궁전입니다. 특히 교태전 뒤편에는 경회루 연못을 파낸 흙으로 만든 아름다운 계단식 정원 "아미산"이 조성되어 있으며, 보물로 지정된 육각형 붉은 벽돌 굴뚝에는 장생불사 문양과 화초가 화려하게 각인되어 있습니다.',
+                descEn: 'Gangnyeongjeon served as the King’s living quarters, while Gyotaejeon was the Queen’s residence. Behind Gyotaejeon lies Amisan, an exquisite terraced rear garden built with earth dug out from Gyeonghoeru pond, decorated with famous hexagonal carved brick chimneys.',
+                features: ['왕의 기운을 차단하지 않는 무량갓(용마루 없는) 지붕', '보물 제811호 아미산 굴뚝 문양', '우아한 후원 정원 조경']
+            },
+            {
+                id: 'hyangwonjeong',
+                nameKo: '향원정 & 향원지',
+                nameEn: 'Hyangwonjeong Pavilion',
+                subtitle: '궁궐 북원의 아름다운 육각 정자',
+                icon: 'fa-leaf',
+                pos: { x: 45, y: 26, z: -100 },
+                target: { x: 40, y: 8, z: -125 },
+                mapCoords: { x: 135, y: 30 },
+                tags: ['육각형 2층 누각', '취향교 나무다리', '고종의 휴식처'],
+                descKo: '향원정은 "향기가 먼 곳까지 전해진다"는 뜻의 육각형 2층 정자로, 아름다운 연못 향원지 한가운데에 떠 있듯 서 있습니다. 왕과 왕실 가족의 휴식처로 사랑받았으며, 남쪽으로 연결된 구름다리 형태의 취향교와 함께 경복궁에서 가장 낭만적인 풍경을 자아냅니다.',
+                descEn: 'Hyangwonjeong is a picturesque hexagonal two-story pavilion standing gracefully in the center of Hyangwonji Lotus Pond. Meaning "Pavilion of Far-Reaching Fragrance," it was accessed via Chwihyanggyo wooden bridge and served as a tranquil private retreat.',
+                features: ['평면 육각형 2층 목조 건축', '경복궁 북측 후원의 조용한 연못 환경', '취향교 목조 다리와의 하모니']
+            }
+        ];
+
+        // Global Three.js Scene Variables
+        let scene, camera, renderer, controls;
+        let currentEnv = 'day';
+        let isFirstPerson = false;
+        let currentZoneIndex = 0;
+        let isAutoTouring = false;
+        let tourInterval = null;
+        let activeTTS = null;
+
+        // Audio Synth & Ambient sound state
+        let bgmPlaying = false;
+        let ambientPlaying = false;
+        let audioCtx = null;
+        let bgmOscillators = [];
+        let ambientGainNode = null;
+
+        // 3D Animated Objects Containers
+        const animatedWaterMeshes = [];
+        const dynamicLights = [];
+        const interactiveHotspots = [];
+        let snowParticlesMesh = null;
+
+        // Initialize Application on Window Load
+        window.onload = function() {
+            init3DScene();
+            build3DPalaceStructures();
+            setupInteractiveHotspots();
+            initMinimap();
+            renderLocationList();
+            setupWindowResize();
+            animateLoop();
+        };
+
+        function init3DScene() {
+            const container = document.getElementById('webgl-container');
+            
+            // Scene Setup
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x87ceeb); // Clear Blue Day Sky
+            scene.fog = new THREE.FogExp2(0x87ceeb, 0.0025);
+
+            // Camera Setup
+            camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.5, 1000);
+            camera.position.set(0, 110, 180);
+
+            // Renderer Setup
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.toneMapping = THREE.ACESFilmicToneMapping;
+            renderer.toneMappingExposure = 1.0;
+            container.appendChild(renderer.domElement);
+
+            // Orbit Controls Setup
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            controls.maxPolarAngle = Math.PI / 2 - 0.02; // Prevent camera under ground
+            controls.minDistance = 5;
+            controls.maxDistance = 350;
+            controls.target.set(0, 10, 0);
+
+            // Lighting Setup
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+            scene.add(ambientLight);
+
+            const sunLight = new THREE.DirectionalLight(0xfffaf0, 1.2);
+            sunLight.position.set(100, 150, 80);
+            sunLight.castShadow = true;
+            sunLight.shadow.mapSize.width = 2048;
+            sunLight.shadow.mapSize.height = 2048;
+            sunLight.shadow.camera.near = 10;
+            sunLight.shadow.camera.far = 400;
+            const d = 150;
+            sunLight.shadow.camera.left = -d;
+            sunLight.shadow.camera.right = d;
+            sunLight.shadow.camera.top = d;
+            sunLight.shadow.camera.bottom = -d;
+            scene.add(sunLight);
+            dynamicLights.push(sunLight);
+
+            // Raycasting for Hotspot Selection
+            window.addEventListener('click', onPointerClick);
+        }
+
+        // Procedural 3D Building Builder for Gyeongbokgung
+        function build3DPalaceStructures() {
+            // Ground Courtyard Platform
+            const groundGeo = new THREE.PlaneGeometry(320, 380);
+            const groundMat = new THREE.MeshStandardMaterial({ color: 0x3a3d40, roughness: 0.9, metalness: 0.1 });
+            const ground = new THREE.Mesh(groundGeo, groundMat);
+            ground.rotation.x = -Math.PI / 2;
+            ground.receiveShadow = true;
+            scene.add(ground);
+
+            // Green grass lawns
+            const lawnMat = new THREE.MeshStandardMaterial({ color: 0x2e5a27, roughness: 0.8 });
+            const lawn1 = new THREE.Mesh(new THREE.PlaneGeometry(100, 120), lawnMat);
+            lawn1.rotation.x = -Math.PI / 2;
+            lawn1.position.set(65, 0.1, -40);
+            lawn1.receiveShadow = true;
+            scene.add(lawn1);
+
+            // Outer Palace Walls
+            createPalaceWall(-100, 0, 0, 360, true);
+            createPalaceWall(100, 0, 0, 360, true);
+            createPalaceWall(0, 0, 160, 200, false);
+            createPalaceWall(0, 0, -180, 200, false);
+
+            // 1. Gwanghwamun (South Main Gate)
+            createGateBuilding(0, 130, '광화문', 36, 16, 18);
+            // Heungnyemun Gate
+            createGateBuilding(0, 85, '흥례문', 30, 14, 14);
+
+            // Courtyard Stone Rank Markers (Pumgyeseok) for Geunjeongjeon
+            for (let i = -1; i <= 1; i += 2) {
+                for (let j = 0; j < 9; j++) {
+                    const stoneGeo = new THREE.BoxGeometry(1.2, 1.8, 1.2);
+                    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xc8c8c8, roughness: 0.6 });
+                    const stone = new THREE.Mesh(stoneGeo, stoneMat);
+                    stone.position.set(i * 12, 0.9, 45 - j * 4.5);
+                    stone.castShadow = true;
+                    scene.add(stone);
+                }
+            }
+
+            // 2. Geunjeongjeon (Main Royal Throne Hall)
+            createGrandHall(0, 15, '근정전', 46, 32, 28, true);
+
+            // 3. Sajeongjeon (Executive Office)
+            createTraditionalHanok(0, -25, 28, 18, 14, 0x8b261d);
+
+            // 4. Gangnyeongjeon & Gyotaejeon (Bedchambers)
+            createTraditionalHanok(0, -65, 30, 18, 13, 0x8b261d);
+            createTraditionalHanok(0, -85, 26, 16, 12, 0x8b261d);
+
+            // 5. Gyeonghoeru & Water Pond (West Water Realm)
+            createGyeonghoeruPondArea();
+
+            // 6. Hyangwonjeong & Lotus Pond (North Garden)
+            createHyangwonjeongArea();
+
+            // Traditional Pine Trees around the palace
+            createPineTrees();
+        }
+
+        function createGyeonghoeruPondArea() {
+            // Large Rectangular Pond Basin
+            const pondWidth = 75;
+            const pondLength = 95;
+            const pondX = -55;
+            const pondZ = -15;
+
+            // Water Shader Geometry
+            const waterGeo = new THREE.PlaneGeometry(pondWidth, pondLength, 32, 32);
+            const waterMat = new THREE.MeshStandardMaterial({
+                color: 0x114e60,
+                roughness: 0.1,
+                metalness: 0.8,
+                transparent: true,
+                opacity: 0.85
+            });
+            const pondWater = new THREE.Mesh(waterGeo, waterMat);
+            pondWater.rotation.x = -Math.PI / 2;
+            pondWater.position.set(pondX, 0.2, pondZ);
+            scene.add(pondWater);
+            animatedWaterMeshes.push(pondWater);
+
+            // Stone Edges of Pond
+            const stoneEdgeMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.5 });
+            const edgeBorder = new THREE.Mesh(new THREE.BoxGeometry(pondWidth + 4, 1.2, pondLength + 4), stoneEdgeMat);
+            edgeBorder.position.set(pondX, 0.4, pondZ);
+            scene.add(edgeBorder);
+
+            // Cutout inner water bed
+            const innerBed = new THREE.Mesh(new THREE.BoxGeometry(pondWidth, 0.2, pondLength), new THREE.MeshStandardMaterial({ color: 0x051e24 }));
+            innerBed.position.set(pondX, 0.05, pondZ);
+            scene.add(innerBed);
+
+            // Gyeonghoeru Grand 2-Story Pavilion Building
+            const gyeongGroup = new THREE.Group();
+            gyeongGroup.position.set(pondX, 0, pondZ);
+
+            // High Stone Woldae Platform
+            const basePlatform = new THREE.Mesh(new THREE.BoxGeometry(32, 3.5, 24), stoneEdgeMat);
+            basePlatform.position.y = 1.75;
+            basePlatform.castShadow = true;
+            gyeongGroup.add(basePlatform);
+
+            // 48 Stone Pillars (24 outer square, 24 inner round)
+            const pillarMat = new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.4 });
+            for (let x = -13; x <= 13; x += 5.2) {
+                for (let z = -9; z <= 9; z += 4.5) {
+                    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 6, 12), pillarMat);
+                    pillar.position.set(x, 6.5, z);
+                    pillar.castShadow = true;
+                    gyeongGroup.add(pillar);
+                }
+            }
+
+            // 2nd Floor Pavilion Hall Structure
+            const secondFloorMat = new THREE.MeshStandardMaterial({ color: 0x991b1b }); // Traditional Crimson
+            const secondFloor = new THREE.Mesh(new THREE.BoxGeometry(28, 5, 20), secondFloorMat);
+            secondFloor.position.y = 12;
+            secondFloor.castShadow = true;
+            gyeongGroup.add(secondFloor);
+
+            // Traditional Curved Giwa Double Roof
+            const roofGeo = new THREE.ConeGeometry(22, 8, 4);
+            const roofMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.3 }); // Dark Slate Blue-Grey Tile
+            const roof = new THREE.Mesh(roofGeo, roofMat);
+            roof.rotation.y = Math.PI / 4;
+            roof.position.y = 18;
+            roof.scale.set(1.1, 1, 0.85);
+            roof.castShadow = true;
+            gyeongGroup.add(roof);
+
+            scene.add(gyeongGroup);
+
+            // Stone Bridges across water to Gyeonghoeru
+            for (let b = -6; b <= 6; b += 12) {
+                const bridge = new THREE.Mesh(new THREE.BoxGeometry(16, 0.8, 3.5), stoneEdgeMat);
+                bridge.position.set(pondX + 22, 1.2, pondZ + b);
+                bridge.castShadow = true;
+                scene.add(bridge);
+            }
+
+            // Water Lotus Pads on Pond
+            for (let l = 0; l < 25; l++) {
+                const padGeo = new THREE.CircleGeometry(1.2 + Math.random() * 0.8, 8);
+                const padMat = new THREE.MeshStandardMaterial({ color: 0x15803d, side: THREE.DoubleSide });
+                const pad = new THREE.Mesh(padGeo, padMat);
+                pad.rotation.x = -Math.PI / 2;
+                pad.position.set(pondX + (Math.random() - 0.5) * 60, 0.25, pondZ + (Math.random() - 0.5) * 80);
+                scene.add(pad);
+            }
+        }
+
+        function createHyangwonjeongArea() {
+            const hX = 40;
+            const hZ = -125;
+
+            // Round Lotus Pond
+            const pondGeo = new THREE.CircleGeometry(25, 32);
+            const pondMat = new THREE.MeshStandardMaterial({ color: 0x0e4c5c, roughness: 0.2, transparent: true, opacity: 0.85 });
+            const pond = new THREE.Mesh(pondGeo, pondMat);
+            pond.rotation.x = -Math.PI / 2;
+            pond.position.set(hX, 0.2, hZ);
+            scene.add(pond);
+            animatedWaterMeshes.push(pond);
+
+            // Hexagonal Pavilion
+            const hexGroup = new THREE.Group();
+            hexGroup.position.set(hX, 0, hZ);
+
+            // Base platform
+            const base = new THREE.Mesh(new THREE.CylinderGeometry(5, 5.5, 2, 6), new THREE.MeshStandardMaterial({ color: 0x9ca3af }));
+            base.position.y = 1;
+            hexGroup.add(base);
+
+            // Hexagonal 2-Story Structure
+            const body = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 4.2, 7, 6), new THREE.MeshStandardMaterial({ color: 0x991b1b }));
+            body.position.y = 5.5;
+            hexGroup.add(body);
+
+            // Roof
+            const roof = new THREE.Mesh(new THREE.ConeGeometry(6, 4.5, 6), new THREE.MeshStandardMaterial({ color: 0x1f2937 }));
+            roof.position.y = 11;
+            hexGroup.add(roof);
+
+            scene.add(hexGroup);
+
+            // Wooden Chwihyanggyo Bridge
+            const bridgeMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.7 });
+            const bridge = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.6, 20), bridgeMat);
+            bridge.position.set(hX, 1.2, hZ + 14);
+            bridge.rotation.x = 0.08;
+            scene.add(bridge);
+        }
+
+        function createGrandHall(x, z, title, w, d, h, isThroneHall) {
+            const group = new THREE.Group();
+            group.position.set(x, 0, z);
+
+            // Two-tiered Stone Woldae Platform
+            const stoneMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.5 });
+            const woldae1 = new THREE.Mesh(new THREE.BoxGeometry(w + 12, 3, d + 12), stoneMat);
+            woldae1.position.y = 1.5;
+            woldae1.receiveShadow = true;
+            woldae1.castShadow = true;
+            group.add(woldae1);
+
+            const woldae2 = new THREE.Mesh(new THREE.BoxGeometry(w + 4, 2.5, d + 4), stoneMat);
+            woldae2.position.y = 4.25;
+            woldae2.castShadow = true;
+            group.add(woldae2);
+
+            // Main Columns & Hall Walls
+            const hallMat = new THREE.MeshStandardMaterial({ color: 0x991b1b });
+            const mainBody = new THREE.Mesh(new THREE.BoxGeometry(w, h * 0.45, d), hallMat);
+            mainBody.position.y = 5.5 + (h * 0.225);
+            mainBody.castShadow = true;
+            group.add(mainBody);
+
+            // Upper roof structure (Double Eaves Giwa)
+            const tileMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.2 });
+            const roof1 = new THREE.Mesh(new THREE.ConeGeometry(w * 0.75, 6, 4), tileMat);
+            roof1.rotation.y = Math.PI / 4;
+            roof1.position.y = 5.5 + (h * 0.45) + 3;
+            roof1.scale.set(1.1, 1, d / w * 1.1);
+            roof1.castShadow = true;
+            group.add(roof1);
+
+            const roof2 = new THREE.Mesh(new THREE.ConeGeometry(w * 0.65, 8, 4), tileMat);
+            roof2.rotation.y = Math.PI / 4;
+            roof2.position.y = 5.5 + (h * 0.45) + 8;
+            roof2.scale.set(1.1, 1, d / w * 1.1);
+            roof2.castShadow = true;
+            group.add(roof2);
+
+            scene.add(group);
+        }
+
+        function createGateBuilding(x, z, title, w, d, h) {
+            const group = new THREE.Group();
+            group.position.set(x, 0, z);
+
+            // High Stone Base with Arched Gate Cavities
+            const stoneBase = new THREE.Mesh(new THREE.BoxGeometry(w, 8, d), new THREE.MeshStandardMaterial({ color: 0x9ca3af }));
+            stoneBase.position.y = 4;
+            stoneBase.castShadow = true;
+            group.add(stoneBase);
+
+            // Upper Wooden Gate House
+            const gateHouse = new THREE.Mesh(new THREE.BoxGeometry(w * 0.75, 6, d * 0.7), new THREE.MeshStandardMaterial({ color: 0x991b1b }));
+            gateHouse.position.y = 11;
+            gateHouse.castShadow = true;
+            group.add(gateHouse);
+
+            // Gate Curved Roof
+            const roof = new THREE.Mesh(new THREE.ConeGeometry(w * 0.55, 6, 4), new THREE.MeshStandardMaterial({ color: 0x1f2937 }));
+            roof.rotation.y = Math.PI / 4;
+            roof.position.y = 16;
+            roof.scale.set(1.1, 1, d / w * 1.2);
+            roof.castShadow = true;
+            group.add(roof);
+
+            scene.add(group);
+        }
+
+        function createTraditionalHanok(x, z, w, d, h, colorHex) {
+            const group = new THREE.Group();
+            group.position.set(x, 0, z);
+
+            const base = new THREE.Mesh(new THREE.BoxGeometry(w + 2, 1.2, d + 2), new THREE.MeshStandardMaterial({ color: 0x9ca3af }));
+            base.position.y = 0.6;
+            group.add(base);
+
+            const body = new THREE.Mesh(new THREE.BoxGeometry(w, h * 0.5, d), new THREE.MeshStandardMaterial({ color: colorHex }));
+            body.position.y = 1.2 + (h * 0.25);
+            body.castShadow = true;
+            group.add(body);
+
+            const roof = new THREE.Mesh(new THREE.ConeGeometry(w * 0.65, 5, 4), new THREE.MeshStandardMaterial({ color: 0x1f2937 }));
+            roof.rotation.y = Math.PI / 4;
+            roof.position.y = 1.2 + (h * 0.5) + 2.5;
+            roof.scale.set(1.1, 1, d / w * 1.1);
+            roof.castShadow = true;
+            group.add(roof);
+
+            scene.add(group);
+        }
+
+        function createPalaceWall(x, y, z, length, isVertical) {
+            const wallMat = new THREE.MeshStandardMaterial({ color: 0x808080, roughness: 0.7 });
+            const roofMat = new THREE.MeshStandardMaterial({ color: 0x1f2937 });
+
+            const wallGeo = isVertical ? new THREE.BoxGeometry(3, 6, length) : new THREE.BoxGeometry(length, 6, 3);
+            const wall = new THREE.Mesh(wallGeo, wallMat);
+            wall.position.set(x, 3, z);
+            wall.receiveShadow = true;
+            wall.castShadow = true;
+            scene.add(wall);
+
+            const wallRoofGeo = isVertical ? new THREE.BoxGeometry(4, 1, length) : new THREE.BoxGeometry(length, 1, 4);
+            const wallRoof = new THREE.Mesh(wallRoofGeo, roofMat);
+            wallRoof.position.set(x, 6.5, z);
+            scene.add(wallRoof);
+        }
+
+        function createPineTrees() {
+            const treePositions = [
+                { x: -85, z: 50 }, { x: -85, z: 90 }, { x: 85, z: 50 }, { x: 85, z: 90 },
+                { x: -80, z: -80 }, { x: -80, z: -120 }, { x: 80, z: -70 }, { x: 75, z: -100 },
+                { x: -20, z: -150 }, { x: 20, z: -150 }
+            ];
+
+            treePositions.forEach(pos => {
+                const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.9, 8, 8), new THREE.MeshStandardMaterial({ color: 0x543d2b }));
+                trunk.position.set(pos.x, 4, pos.z);
+                trunk.castShadow = true;
+                scene.add(trunk);
+
+                const foliage = new THREE.Mesh(new THREE.ConeGeometry(4.5, 10, 7), new THREE.MeshStandardMaterial({ color: 0x1e4620, roughness: 0.8 }));
+                foliage.position.set(pos.x, 11, pos.z);
+                foliage.castShadow = true;
+                scene.add(foliage);
+            });
+        }
+
+        function setupInteractiveHotspots() {
+            PALACE_DATA.forEach((zone, idx) => {
+                if (idx === 0) return; // Skip overview
+
+                const group = new THREE.Group();
+                group.position.set(zone.target.x, zone.target.y + 4, zone.target.z);
+
+                // Outer Glowing Ring Marker
+                const ringGeo = new THREE.RingGeometry(1.2, 1.8, 16);
+                const ringMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide, transparent: true, opacity: 0.85 });
+                const ring = new THREE.Mesh(ringGeo, ringMat);
+                ring.rotation.x = -Math.PI / 2;
+                group.add(ring);
+
+                // Center Beacon Orb
+                const orbGeo = new THREE.SphereGeometry(0.9, 16, 16);
+                const orbMat = new THREE.MeshStandardMaterial({ color: 0xd97706, emissive: 0xb45309, emissiveIntensity: 0.6 });
+                const orb = new THREE.Mesh(orbGeo, orbMat);
+                orb.position.y = 1.0;
+                orb.userData = { zoneIndex: idx };
+                group.add(orb);
+
+                scene.add(group);
+                interactiveHotspots.push(orb);
+            });
+        }
+
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+
+        function onPointerClick(event) {
+            // Ignore if clicking UI elements
+            if (event.target.tagName !== 'CANVAS') return;
+
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(interactiveHotspots);
+
+            if (intersects.length > 0) {
+                const clickedZoneIdx = intersects[0].object.userData.zoneIndex;
+                selectLocation(clickedZoneIdx);
+            }
+        }
+
+        function setEnvironment(type) {
+            currentEnv = type;
+
+            // Highlight Active Button
+            ['day', 'sunset', 'night', 'snow'].forEach(env => {
+                const btn = document.getElementById(`btn-env-${env}`);
+                if (env === type) {
+                    btn.className = "px-2.5 py-1.5 rounded-lg font-medium transition-all bg-amber-600 text-white shadow-sm flex items-center gap-1.5";
+                } else {
+                    btn.className = "px-2.5 py-1.5 rounded-lg font-medium transition-all text-slate-300 hover:text-white flex items-center gap-1.5";
+                }
+            });
+
+            const mainLight = dynamicLights[0];
+
+            if (type === 'day') {
+                scene.background.setHex(0x87ceeb);
+                scene.fog.color.setHex(0x87ceeb);
+                scene.fog.density = 0.0025;
+                mainLight.color.setHex(0xfffaf0);
+                mainLight.intensity = 1.2;
+                removeSnowEffect();
+            } else if (type === 'sunset') {
+                scene.background.setHex(0xf97316);
+                scene.fog.color.setHex(0xc2410c);
+                scene.fog.density = 0.0035;
+                mainLight.color.setHex(0xfde047);
+                mainLight.intensity = 0.9;
+                removeSnowEffect();
+            } else if (type === 'night') {
+                scene.background.setHex(0x0f172a);
+                scene.fog.color.setHex(0x0f172a);
+                scene.fog.density = 0.004;
+                mainLight.color.setHex(0x818cf8);
+                mainLight.intensity = 0.3;
+                removeSnowEffect();
+            } else if (type === 'snow') {
+                scene.background.setHex(0xcfbead);
+                scene.fog.color.setHex(0xe2e8f0);
+                scene.fog.density = 0.006;
+                mainLight.color.setHex(0xffffff);
+                mainLight.intensity = 0.9;
+                createSnowEffect();
+            }
+        }
+
+        function createSnowEffect() {
+            if (snowParticlesMesh) return;
+
+            const particleCount = 1500;
+            const geometry = new THREE.BufferGeometry();
+            const positions = new Float32Array(particleCount * 3);
+
+            for (let i = 0; i < particleCount * 3; i += 3) {
+                positions[i] = (Math.random() - 0.5) * 300;
+                positions[i + 1] = Math.random() * 120;
+                positions[i + 2] = (Math.random() - 0.5) * 300;
+            }
+
+            geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            const material = new THREE.PointsMaterial({
+                color: 0xffffff,
+                size: 0.8,
+                transparent: true,
+                opacity: 0.8
+            });
+
+            snowParticlesMesh = new THREE.Points(geometry, material);
+            scene.add(snowParticlesMesh);
+        }
+
+        function removeSnowEffect() {
+            if (snowParticlesMesh) {
+                scene.remove(snowParticlesMesh);
+                snowParticlesMesh.geometry.dispose();
+                snowParticlesMesh.material.dispose();
+                snowParticlesMesh = null;
+            }
+        }
+
+        function renderLocationList() {
+            const container = document.getElementById('location-list');
+            container.innerHTML = '';
+
+            PALACE_DATA.forEach((item, index) => {
+                const btn = document.createElement('button');
+                btn.id = `loc-btn-${index}`;
+                btn.onclick = () => selectLocation(index);
+                btn.className = `w-full p-2.5 rounded-xl text-left transition-all glass-card flex items-center justify-between group ${
+                    index === currentZoneIndex ? 'border-amber-500 bg-amber-500/20 text-amber-200' : 'text-slate-300 hover:bg-slate-800/80'
+                }`;
+
+                btn.innerHTML = `
+                    <div class="flex items-center gap-2.5 overflow-hidden">
+                        <div class="w-7 h-7 rounded-lg bg-slate-800 group-hover:bg-amber-600/30 flex items-center justify-center text-amber-400 text-xs shrink-0 transition-colors">
+                            <i class="fa-solid ${item.icon}"></i>
+                        </div>
+                        <div class="truncate">
+                            <p class="text-xs font-bold truncate">${item.nameKo}</p>
+                            <p class="text-[10px] text-slate-400 truncate font-sans">${item.nameEn}</p>
+                        </div>
+                    </div>
+                    <i class="fa-solid fa-chevron-right text-[10px] opacity-0 group-hover:opacity-100 text-amber-400 transition-opacity"></i>
+                `;
+                container.appendChild(btn);
+            });
+        }
+
+        function selectLocation(index) {
+            currentZoneIndex = index;
+            const zone = PALACE_DATA[index];
+
+            // Smoothly Interpolate Camera to Landmark
+            animateCameraTo(zone.pos, zone.target);
+
+            // Update UI Header and Badge
+            document.getElementById('active-location-name').innerHTML = `
+                ${zone.nameKo} <span class="text-xs text-slate-400 font-normal en-font">${zone.nameEn}</span>
+            `;
+            document.getElementById('active-zone-badge').innerText = index === 0 ? '전체 전경' : `구역 ${index}`;
+
+            // Highlight Active Drawer Item
+            PALACE_DATA.forEach((_, i) => {
+                const btn = document.getElementById(`loc-btn-${i}`);
+                if (btn) {
+                    if (i === index) {
+                        btn.className = "w-full p-2.5 rounded-xl text-left transition-all border-amber-500 bg-amber-500/20 text-amber-200 flex items-center justify-between group";
+                    } else {
+                        btn.className = "w-full p-2.5 rounded-xl text-left transition-all glass-card text-slate-300 hover:bg-slate-800/80 flex items-center justify-between group";
+                    }
+                }
+            });
+
+            // Update 2D Minimap Marker
+            drawMinimap();
+
+            // Populate Modal & Show Details Card for landmarks (except overview)
+            if (index > 0) {
+                populateModalData(zone);
+                toggleModal('info-modal', true);
+            }
+        }
+
+        function animateCameraTo(targetPos, targetLookAt, duration = 1500) {
+            const startPos = { x: camera.position.x, y: camera.position.y, z: camera.position.z };
+            const startTarget = { x: controls.target.x, y: controls.target.y, z: controls.target.z };
+
+            const startTime = performance.now();
+
+            function updateCam(now) {
+                const elapsed = now - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                // Ease Out Cubic
+                const ease = 1 - Math.pow(1 - progress, 3);
+
+                camera.position.x = startPos.x + (targetPos.x - startPos.x) * ease;
+                camera.position.y = startPos.y + (targetPos.y - startPos.y) * ease;
+                camera.position.z = startPos.z + (targetPos.z - startPos.z) * ease;
+
+                controls.target.x = startTarget.x + (targetLookAt.x - startTarget.x) * ease;
+                controls.target.y = startTarget.y + (targetLookAt.y - startTarget.y) * ease;
+                controls.target.z = startTarget.z + (targetLookAt.z - startTarget.z) * ease;
+
+                controls.update();
+
+                if (progress < 1) {
+                    requestAnimationFrame(updateCam);
+                }
+            }
+            requestAnimationFrame(updateCam);
+        }
+
+        function toggleCameraView() {
+            isFirstPerson = !isFirstPerson;
+            const btnText = document.getElementById('cam-mode-text');
+
+            if (isFirstPerson) {
+                btnText.innerText = "시점: 지상 (Walk) / Ground View";
+                // Lower down to eye-level Ground Perspective
+                const currZone = PALACE_DATA[currentZoneIndex];
+                animateCameraTo(
+                    { x: currZone.target.x, y: 3.5, z: currZone.target.z + 18 },
+                    { x: currZone.target.x, y: 3.5, z: currZone.target.z }
+                );
+            } else {
+                btnText.innerText = "시점: 공중 / Aerial View";
+                const currZone = PALACE_DATA[currentZoneIndex];
+                animateCameraTo(currZone.pos, currZone.target);
+            }
+        }
+
+        function resetCameraView() {
+            selectLocation(0);
+        }
+
+        function startGuidedTour() {
+            if (isAutoTouring) {
+                clearInterval(tourInterval);
+                isAutoTouring = false;
+                alert('자동 가이드 투어가 종료되었습니다.');
+                return;
+            }
+
+            isAutoTouring = true;
+            let tourIndex = 1;
+            selectLocation(tourIndex);
+
+            tourInterval = setInterval(() => {
+                tourIndex++;
+                if (tourIndex >= PALACE_DATA.length) {
+                    tourIndex = 1; // Loop back
+                }
+                selectLocation(tourIndex);
+            }, 9000); // 9 Seconds per landmark stop
+        }
+
+        function populateModalData(zone) {
+            document.getElementById('modal-title-ko').innerText = zone.nameKo;
+            document.getElementById('modal-title-en').innerText = zone.nameEn;
+            document.getElementById('modal-desc-ko').innerText = zone.descKo;
+            document.getElementById('modal-desc-en').innerText = zone.descEn;
+
+            // Modal Icon
+            document.getElementById('modal-icon').innerHTML = `<i class="fa-solid ${zone.icon}"></i>`;
+
+            // Tags
+            const tagsContainer = document.getElementById('modal-tags');
+            tagsContainer.innerHTML = zone.tags.map(tag => 
+                `<span class="px-2.5 py-1 rounded-md bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] font-medium">${tag}</span>`
+            ).join('');
+
+            // Key Architectural Features
+            const featuresContainer = document.getElementById('modal-features');
+            featuresContainer.innerHTML = zone.features.map(feat => 
+                `<li class="flex items-start gap-1.5"><i class="fa-solid fa-circle-check text-amber-400 mt-0.5 text-[10px]"></i><span>${feat}</span></li>`
+            ).join('');
+        }
+
+        function toggleModal(modalId, forceShow = false) {
+            const modal = document.getElementById(modalId);
+            if (forceShow || modal.classList.contains('hidden')) {
+                modal.classList.remove('hidden');
+            } else {
+                modal.classList.add('hidden');
+                stopNarration();
+            }
+        }
+
+        /* Speech Synthesis (TTS Audio Guide) */
+        function speakNarration(lang) {
+            stopNarration();
+            if (!('speechSynthesis' in window)) {
+                alert('사용 중인 브라우저가 음성합성(TTS)을 지원하지 않습니다.');
+                return;
+            }
+
+            const zone = PALACE_DATA[currentZoneIndex];
+            const text = lang === 'ko' ? `${zone.nameKo}. ${zone.descKo}` : `${zone.nameEn}. ${zone.descEn}`;
+            
+            activeTTS = new SpeechSynthesisUtterance(text);
+            activeTTS.lang = lang === 'ko' ? 'ko-KR' : 'en-US';
+            activeTTS.rate = 0.95;
+
+            window.speechSynthesis.speak(activeTTS);
+        }
+
+        function stopNarration() {
+            if ('speechSynthesis' in window && window.speechSynthesis.speaking) {
+                window.speechSynthesis.cancel();
+            }
+        }
+
+        function toggleBGM() {
+            bgmPlaying = !bgmPlaying;
+            const btn = document.getElementById('btn-bgm');
+
+            if (bgmPlaying) {
+                btn.className = "w-9 h-9 rounded-xl glass-card flex items-center justify-center text-amber-400 border-amber-500 bg-amber-500/20";
+                playTraditionalSynthBGM();
+            } else {
+                btn.className = "w-9 h-9 rounded-xl glass-card flex items-center justify-center text-slate-300 hover:text-amber-400";
+                stopTraditionalSynthBGM();
+            }
+        }
+
+        function playTraditionalSynthBGM() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+
+            // Pentatonic Traditional Korean Melody Frequency Pentascale (Gayageum tone simulation)
+            const notes = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25]; // C D E G A C
+            
+            function playNote() {
+                if (!bgmPlaying) return;
+                const note = notes[Math.floor(Math.random() * notes.length)];
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(note, audioCtx.currentTime);
+
+                gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 1.8);
+
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                osc.start();
+                osc.stop(audioCtx.currentTime + 1.8);
+
+                setTimeout(playNote, 600 + Math.random() * 800);
+            }
+            playNote();
+        }
+
+        function stopTraditionalSynthBGM() {
+            bgmOscillators.forEach(osc => osc.stop());
+            bgmOscillators = [];
+        }
+
+        function toggleAmbientSound() {
+            ambientPlaying = !ambientPlaying;
+            const btn = document.getElementById('btn-ambient');
+
+            if (ambientPlaying) {
+                btn.className = "w-9 h-9 rounded-xl glass-card flex items-center justify-center text-amber-400 border-amber-500 bg-amber-500/20";
+            } else {
+                btn.className = "w-9 h-9 rounded-xl glass-card flex items-center justify-center text-slate-300 hover:text-amber-400";
+            }
+        }
+
+        function initMinimap() {
+            drawMinimap();
+        }
+
+        function drawMinimap() {
+            const canvas = document.getElementById('minimap-canvas');
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Palace Outer Boundary
+            ctx.strokeStyle = '#64748b';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(20, 10, 140, 140);
+
+            // Gyeonghoeru Water Pond
+            ctx.fillStyle = '#0284c7';
+            ctx.fillRect(30, 60, 35, 45);
+
+            // Draw Landmark Dots
+            PALACE_DATA.forEach((zone, idx) => {
+                const isSelected = idx === currentZoneIndex;
+                ctx.beginPath();
+                ctx.arc(zone.mapCoords.x, zone.mapCoords.y, isSelected ? 6 : 3.5, 0, Math.PI * 2);
+                ctx.fillStyle = isSelected ? '#f59e0b' : '#94a3b8';
+                ctx.fill();
+
+                if (isSelected) {
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 1.5;
+                    ctx.stroke();
+                }
+            });
+        }
+
+        function takeSnapshot() {
+            renderer.render(scene, camera);
+            const dataUrl = renderer.domElement.toDataURL('image/png');
+            
+            const link = document.createElement('a');
+            link.download = `Gyeongbokgung_Virtual_Tour_${PALACE_DATA[currentZoneIndex].id}.png`;
+            link.href = dataUrl;
+            link.click();
+        }
+
+        function setupWindowResize() {
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        }
+
+        function animateLoop() {
+            requestAnimationFrame(animateLoop);
+
+            // Animate Water Ripple Effects
+            const time = performance.now() * 0.0015;
+            animatedWaterMeshes.forEach((water, i) => {
+                water.position.y = 0.2 + Math.sin(time + i) * 0.06;
+            });
+
+            // Animate Snow Falling Particles
+            if (snowParticlesMesh) {
+                const positions = snowParticlesMesh.geometry.attributes.position.array;
+                for (let i = 1; i < positions.length; i += 3) {
+                    positions[i] -= 0.3;
+                    if (positions[i] < 0) positions[i] = 120;
+                }
+                snowParticlesMesh.geometry.attributes.position.needsUpdate = true;
+            }
+
+            // Update Orbit Controls
+            controls.update();
+
+            // Render Scene
+            renderer.render(scene, camera);
+        }
+    </script>
+</body>
+</html>
